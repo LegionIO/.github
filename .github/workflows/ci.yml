@@ -10,7 +10,7 @@ on:
         required: false
       ruby-versions:
         description: JSON array of Ruby versions for matrix testing (overrides ruby-version)
-        default: '["3.4", "4.0"]'
+        default: '["3.4", "4.0", "4.0.10", "4.1"]'
         type: string
         required: false
       run-rspec:
@@ -40,7 +40,12 @@ on:
         required: false
       ruby-version-map:
         description: 'JSON object mapping matrix label to actual install version (e.g. {"4.0":"4.0.5"} pins 4.0 to 4.0.5)'
-        default: '{"4.0":"4.0.5"}'
+        default: '{"4.0":"4.0.5","4.1":"4.1.0-preview2"}'
+        type: string
+        required: false
+      non-blocking-rubies:
+        description: 'JSON array of matrix labels to run non-blocking (continue-on-error; advisory PR signal only, never a gate)'
+        default: '["4.0.10", "4.1"]'
         type: string
         required: false
       runner:
@@ -59,6 +64,7 @@ jobs:
     if: ${{ inputs.run-rspec }}
     name: "RSpec (Ruby ${{ matrix.ruby }})"
     timeout-minutes: 15
+    continue-on-error: ${{ contains(fromJSON(inputs.non-blocking-rubies || '[]'), matrix.ruby) }}
     strategy:
       fail-fast: false
       matrix:
