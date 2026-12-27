@@ -64,7 +64,7 @@ rollout_repo() {
      gh api --method POST "repos/${ORG}/${repo}/pulls" \
       -f title="ci: add Claude code review on pull requests" \
       -f head="$BRANCH" -f base="$default_branch" \
-      -f body="Adds the caller for the org's shared Claude code review workflow (LegionIO/.github/.github/workflows/claude-review.yml). Needs the ANTHROPIC_API_KEY secret at org or repo level." \
+      -f body="Adds the caller for the org's shared Claude code review workflow (LegionIO/.github/.github/workflows/claude-review.yml). Needs the AWS_BEARER_TOKEN_BEDROCK secret (an Amazon Bedrock API key) at org or repo level." \
       --jq '.html_url'; then
     OPENED=$((OPENED + 1))
   else
