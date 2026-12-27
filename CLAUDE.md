@@ -109,6 +109,16 @@ Gems are published to:
 - **RubyGems**: `https://rubygems.org/gems/<gem-name>`
 - **GitHub Packages**: `https://rubygems.pkg.github.com/LegionIO`
 
+### `claude-review.yml` — Claude Code Review
+
+Full code review of a pull request by `anthropics/claude-code-action@v1`. Posts inline review comments only where a concrete change is needed (bugs, security, error handling, missing tests, contract breaks, clear readability fixes), then one summary comment that it edits on each run, ending `Reviewed by Claude Duet`. Skips fork and Dependabot PRs, which get no Actions secrets.
+
+Needs the `ANTHROPIC_API_KEY` secret (org or repo) and the Claude GitHub App on the repo. Callers must grant `contents: read`, `pull-requests: write`, `issues: write`, `id-token: write`, `actions: read`.
+
+Inputs: `model` (default `claude-opus-5-5`), `runner`, `timeout-minutes` (default 30), `extra-instructions`.
+
+Caller: copy `workflow-templates/claude-review.yml` to `.github/workflows/claude-review.yml`, or run `scripts/rollout-claude-review.sh` to open that PR across the org.
+
 ## Composite Actions
 
 ### `actions/legion-eval` — LLM Eval CI Gate
