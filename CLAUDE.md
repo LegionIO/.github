@@ -113,9 +113,9 @@ Gems are published to:
 
 Full code review of a pull request by `anthropics/claude-code-action@v1`. Posts inline review comments only where a concrete change is needed (bugs, security, error handling, missing tests, contract breaks, clear readability fixes), then one summary comment that it edits on each run, ending `Reviewed by Claude Duet`. Skips fork and Dependabot PRs, which get no Actions secrets.
 
-Needs the `ANTHROPIC_API_KEY` secret (org or repo) and the Claude GitHub App on the repo. Callers must grant `contents: read`, `pull-requests: write`, `issues: write`, `id-token: write`, `actions: read`.
+Runs Claude on Amazon Bedrock. Needs the `AWS_BEARER_TOKEN_BEDROCK` secret (an Amazon Bedrock API key, org or repo) and the Claude GitHub App on the repo. The key's AWS account needs access to the model in `aws-region`. Callers must grant `contents: read`, `pull-requests: write`, `issues: write`, `id-token: write`, `actions: read`.
 
-Inputs: `model` (default `claude-opus-5-5`), `runner`, `timeout-minutes` (default 30), `extra-instructions`.
+Inputs: `model` (Bedrock inference profile id, default `us.anthropic.claude-opus-5-5`), `aws-region` (default `us-east-1`), `runner`, `timeout-minutes` (default 30), `extra-instructions`.
 
 Caller: copy `workflow-templates/claude-review.yml` to `.github/workflows/claude-review.yml`, or run `scripts/rollout-claude-review.sh` to open that PR across the org.
 

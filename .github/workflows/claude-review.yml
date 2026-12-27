@@ -5,15 +5,21 @@ name: Claude Code Review
 # summary comment signed "Reviewed by Claude Duet".
 #
 # Call it from a repo's .github/workflows/claude-review.yml (see
-# workflow-templates/claude-review.yml). Needs an ANTHROPIC_API_KEY secret
-# (org or repo level) and the Claude GitHub App installed on the repo.
+# workflow-templates/claude-review.yml). Runs Claude on Amazon Bedrock with a
+# Bedrock API key in the AWS_BEARER_TOKEN_BEDROCK secret (org or repo level),
+# and needs the Claude GitHub App installed on the repo.
 
 on:
   workflow_call:
     inputs:
       model:
-        description: Claude model id used for the review
-        default: 'claude-opus-5-5'
+        description: Bedrock inference profile id of the Claude model used for the review
+        default: 'us.anthropic.claude-opus-5-5'
+        type: string
+        required: false
+      aws-region:
+        description: AWS region the Bedrock requests go to
+        default: 'us-east-1'
         type: string
         required: false
       runner:
@@ -32,9 +38,12 @@ on:
         type: string
         required: false
     secrets:
+      AWS_BEARER_TOKEN_BEDROCK:
+        description: Amazon Bedrock API key
+        required: false
       ANTHROPIC_API_KEY:
-        description: Claude API key from the Claude Console
-        required: true
+        description: Unused. Kept so callers that still pass it don't fail; remove it from callers.
+        required: false
 
 jobs:
   review:
@@ -59,8 +68,11 @@ jobs:
           fetch-depth: 1
 
       - uses: anthropics/claude-code-action@v1
+        env:
+          AWS_REGION: ${{ inputs.aws-region }}
+          AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          use_bedrock: 'true'
           claude_args: |
             --model ${{ inputs.model }}
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*),Read,Glob,Grep"
