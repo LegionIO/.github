@@ -1,0 +1,23 @@
+name: Rebuild LegionIO Container
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published LegionIO gem version (with or without v)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  container:
+    if: github.ref == 'refs/heads/main'
+    uses: LegionIO/.github/.github/workflows/legionio-container.yml@main
+    with:
+      version: ${{ inputs.version }}
+    secrets:
+      dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
+      dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
