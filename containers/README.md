@@ -81,5 +81,6 @@ settings under `/etc/legionio/settings`. They load after the worker defaults in
 The [container check](../.github/workflows/container-test.yml) runs
 `node --test actions/container/container.test.mjs` and builds a local base
 and four workers from public release assets. Each image runs the CLI and an
-offline check of the installed gem and extension selection. The check never
-logs in to a registry or publishes an image.
+offline check of the installed gem and extension selection. Tagging, pushing and
+pulling by digest use a disposable registry on the runner's loopback interface.
+The check has no publishing credentials and never pushes to a public registry.

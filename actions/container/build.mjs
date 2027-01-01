@@ -38,14 +38,14 @@ export function workerSettings(name) {
   };
 }
 
-export function pullBase(tag) {
+export function pullBase(tag, repository = baseRepository) {
   if (!/^(?:latest|v[0-9]+(?:\.[a-zA-Z0-9]+)+(?:-[1-9][0-9]*)?)$/.test(tag)) {
     throw new Error('Expected latest or a LegionIO image tag');
   }
-  const image = `${baseRepository}:${tag}`;
+  const image = `${repository}:${tag}`;
   docker('pull', '--platform', platform, image);
   const digests = JSON.parse(output('docker', 'image', 'inspect', '--format', '{{json .RepoDigests}}', image));
-  const pinned = digests.find(value => value.startsWith(`${baseRepository}@sha256:`));
+  const pinned = digests.find(value => value.startsWith(`${repository}@sha256:`));
   if (!pinned) throw new Error(`Could not pin ${image} to its digest`);
   return pinned;
 }

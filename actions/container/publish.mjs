@@ -29,7 +29,7 @@ export function nextTag(release, tags) {
   return `${prefix}${revision + 1n}`;
 }
 
-function push(image, destination) {
+export function push(image, destination) {
   docker('tag', image, destination);
   docker('push', destination);
 }

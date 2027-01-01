@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 # Run inside the built image without a broker, database, or network.
+gem 'legionio'
 require 'legion/settings'
 
 name, version = ARGV
@@ -12,6 +13,9 @@ require 'legion'
 
 abort 'Missing lex-node' unless Gem::Specification.find_all_by_name('lex-node').any?
 exit if name == 'legionio'
+
+require 'legion/process_role'
+require 'legion/extensions'
 
 abort 'Expected a worker' unless Legion::ProcessRole.current == :worker
 expected = ['lex-node', name].uniq.sort

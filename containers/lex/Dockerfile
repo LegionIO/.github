@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-ARG BASE_IMAGE
+ARG BASE_IMAGE=ghcr.io/legionio/legionio:latest
 FROM ${BASE_IMAGE} AS worker
 
 # Keep extension dependencies separate and retain Ruby's default gem paths.

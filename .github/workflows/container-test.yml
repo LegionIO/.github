@@ -27,6 +27,10 @@ jobs:
           persist-credentials: false
       - name: Verify tagging and publication rules
         run: node --test actions/container/container.test.mjs
+      - name: Start a disposable registry on the runner
+        run: |
+          docker run --detach --publish 127.0.0.1:5000:5000 registry:3
+          curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:5000/v2/
       - name: Build and smoke-test LegionIO and framework workers without publishing
         env:
           GH_TOKEN: ${{ github.token }}
