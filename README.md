@@ -25,7 +25,9 @@ Callable workflows that individual repos reference via `workflow_call`:
 |----------|---------|
 | `ci.yml` | RSpec + RuboCop CI — Ruby 3.4 + 4.0 matrix by default, optional Redis/Memcached/RabbitMQ service containers |
 | `release.yml` | Auto-detect version from `version.rb`, create git tag, extract changelog, publish gem to RubyGems + GitHub Packages |
-| `lex-release-container.yml` | Release a lex gem, then build and publish a repo-named container image with Packer |
+| [`legionio-container.yml`](.github/workflows/legionio-container.yml) | Build the LegionIO base image from a published gem |
+| [`lex-container.yml`](.github/workflows/lex-container.yml) | Add one released extension to the LegionIO base and publish a worker image |
+| `lex-release-container.yml` | Legacy combined gem release and Packer build on `legion-core` |
 
 To use the CI workflow from any LegionIO repo:
 
@@ -73,30 +75,30 @@ jobs:
 
 The release workflow auto-detects version changes by reading `version.rb` — if the version has no matching git tag, it creates the tag, builds the gem, creates a GitHub release with changelog notes, and publishes to both RubyGems and GitHub Packages.
 
-For lex repos that should publish a runnable container after release:
+### Opt in to container builds
+
+Keep the existing gem release job and its checks. Add this job under `jobs` in a
+`lex-*` repository. In `LegionIO/LegionIO`, replace the inline Docker job with
+the same job using `legionio-container.yml`.
 
 ```yaml
-# .github/workflows/ci.yml in a lex repo
-name: CI
-on:
-  push:
-    branches: [main]
-  pull_request:
-jobs:
-  ci:
-    uses: LegionIO/.github/.github/workflows/ci.yml@main
-
-  release-container:
-    needs: ci
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    uses: LegionIO/.github/.github/workflows/lex-release-container.yml@main
+  container:
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: LegionIO/.github/.github/workflows/lex-container.yml@main
+    with:
+      version: ${{ needs.release.outputs.version }}
     secrets:
-      rubygems-api-key: ${{ secrets.RUBYGEMS_API_KEY }}
       dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
       dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
 ```
 
-The lex container workflow uses `ghcr.io/legionio/legion-core:latest` as its default base image, installs `legionio`, `lex-node`, and the newly published lex gem into `/opt/legion/gems`, then publishes `${repo}:vX.Y.Z` and `${repo}:latest` to GHCR and Docker Hub.
+Both workflows publish `linux/amd64` images to GHCR and Docker Hub. Each repository
+controls its own releases and manual rebuilds. See the [container guide](containers/README.md)
+for the manual callers, revision tags, worker settings and rollout order.
 
 ### Composite Actions (`actions/`)
 
@@ -104,6 +106,7 @@ The lex container workflow uses `ghcr.io/legionio/legion-core:latest` as its def
 |--------|-------------|
 | `legion-eval` | Run LLM evaluations as a CI quality gate via `legion eval run` — inputs: evaluator, dataset, threshold (0.0-1.0), ruby-version, model |
 | `companion-gems` | Fetch reviewed same-owner dependencies at immutable commits before dependency installation — input: repositories |
+| `container` | Build, smoke-test and publish a numbered image for either container workflow |
 
 Usage:
 ```yaml
@@ -163,7 +166,7 @@ Publishes to:
 - **RubyGems**: `https://rubygems.org/gems/<gem-name>`
 - **GitHub Packages**: `https://rubygems.pkg.github.com/LegionIO`
 
-## Lex Container Workflow Reference
+## Legacy Packer Container Workflow Reference
 
 The `lex-release-container.yml` reusable workflow accepts these inputs:
 

@@ -1,0 +1,28 @@
+name: Rebuild LEX Container
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published extension gem version (with or without v)
+        type: string
+        required: true
+      base-tag:
+        description: LegionIO image tag to build on
+        type: string
+        default: latest
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  container:
+    if: github.ref == 'refs/heads/main'
+    uses: LegionIO/.github/.github/workflows/lex-container.yml@main
+    with:
+      version: ${{ inputs.version }}
+      base-tag: ${{ inputs.base-tag }}
+    secrets:
+      dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
+      dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}

@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     rm -rf /var/lib/apt/lists/* && \
     useradd --system --user-group --home-dir "$HOME" legion && \
     mkdir -p /etc/legionio/settings && \
-    install -d -o legion -g legion .legionio data logs
+    install -d -o legion -g legion .legionio .legionio/settings data logs
 
 FROM runtime AS build
 COPY install-gem.sh *.gem /tmp/build/
