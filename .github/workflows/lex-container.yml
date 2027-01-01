@@ -1,6 +1,20 @@
 name: Build LEX Container
 
 on:
+  workflow_dispatch:
+    inputs:
+      extension:
+        description: LegionIO extension repo name to build and push (e.g. lex-tasker)
+        type: string
+        required: true
+      version:
+        description: Extension release to publish to GHCR and Docker Hub
+        type: string
+        default: latest
+      base-tag:
+        description: LegionIO image tag to build on
+        type: string
+        default: latest
   workflow_call:
     inputs:
       version:
@@ -16,6 +30,11 @@ on:
         required: true
       dockerhub-token:
         required: true
+      # Direct dispatches use the org repository's configured secret names.
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
     outputs:
       tag:
         description: Numbered image tag published to both registries
@@ -25,17 +44,18 @@ permissions:
   contents: read
   packages: write
 
-# Serialize revision assignment and alias updates across releases and rebuilds.
+# Separate extension builds can run in parallel in LegionIO/.github.
 concurrency:
-  group: container-${{ github.repository }}
+  group: container-${{ github.repository == 'LegionIO/.github' && inputs.extension || github.event.repository.name }}
   queue: max
 
 jobs:
   publish:
     if: >-
-      github.repository_owner == 'LegionIO' && startsWith(github.event.repository.name, 'lex-') &&
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      ((github.repository == 'LegionIO/.github' && github.event_name == 'workflow_dispatch') ||
+       (github.repository_owner == 'LegionIO' && startsWith(github.event.repository.name, 'lex-') &&
+        (github.event_name == 'push' || github.event_name == 'workflow_dispatch')))
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -50,7 +70,9 @@ jobs:
       - uses: ./actions/container
         id: container
         with:
+          kind: lex
+          extension: ${{ inputs.extension }}
           version: ${{ inputs.version }}
           base-tag: ${{ inputs.base-tag }}
-          dockerhub-username: ${{ secrets.dockerhub-username }}
-          dockerhub-token: ${{ secrets.dockerhub-token }}
+          dockerhub-username: ${{ secrets.dockerhub-username || secrets.DOCKERHUB_USERNAME }}
+          dockerhub-token: ${{ secrets.dockerhub-token || secrets.DOCKERHUB_TOKEN }}

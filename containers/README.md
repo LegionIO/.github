@@ -4,23 +4,46 @@ These workflows build standard Linux images for Intel and AMD hosts (`linux/amd6
 The gem version identifies the application. A separate revision identifies the
 image built from that release.
 
-| Caller | Shared workflow | Image on both registries |
+| Release source | Shared workflow | Image on both registries |
 | --- | --- | --- |
 | `LegionIO/LegionIO` | [legionio-container.yml](../.github/workflows/legionio-container.yml) | `legionio/legionio` |
-| An opted-in `LegionIO/lex-*` repo | [lex-container.yml](../.github/workflows/lex-container.yml) | `legionio/<repo>`, e.g. `legionio/lex-tasker` |
+| A `LegionIO/lex-*` repo | [lex-container.yml](../.github/workflows/lex-container.yml) | `legionio/<repo>`, e.g. `legionio/lex-tasker` |
 
-## Enable a repository
+## Build and publish directly from LegionIO/.github
 
-1. Enable the base in `LegionIO/LegionIO` first. Replace the inline Docker job with the
+Open [Actions in LegionIO/.github](https://github.com/LegionIO/.github/actions)
+and select **Run workflow** on `main`. Both workflows push to **GHCR and Docker Hub**
+after smoke tests pass. Neither needs a workflow or commit in the gem repository.
+
+1. Run [Build LegionIO Container](https://github.com/LegionIO/.github/actions/workflows/legionio-container.yml)
+   first. Leave `version` at `latest` for the latest published LegionIO release,
+   or enter a specific version such as `1.9.52`.
+2. Once the base is available, run [Build LEX Container](https://github.com/LegionIO/.github/actions/workflows/lex-container.yml).
+   Enter the bare repository name in `extension`, e.g. `lex-tasker`. Here `version`
+   selects the extension release and `base-tag` selects the LegionIO image.
+   Both default to `latest`. Use the numbered base tag to test a specific build.
+
+The same commands work from the CLI. Wait for the base build to finish before
+starting the worker.
+
+```sh
+gh workflow run legionio-container.yml --repo LegionIO/.github --ref main -f version=latest
+gh workflow run lex-container.yml --repo LegionIO/.github --ref main -f extension=lex-tasker
+```
+
+Direct runs use the Docker Hub secrets available to `LegionIO/.github` and its
+own `GITHUB_TOKEN`. If a GHCR package already exists, ensure the repository
+running the job has [Actions access](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
+to write that package and read the base.
+
+## Enable automatic builds in a gem repository
+
+1. In `LegionIO/LegionIO`, replace the inline Docker job with the
    [post-release job](../README.md#opt-in-to-container-builds) using
    `LegionIO/.github/.github/workflows/legionio-container.yml@main`. Keep the existing
    release checks and Homebrew job.
-2. Copy the [manual base caller](../workflow-templates/legionio-container.yml) into
-   `.github/workflows/` in that repo. Run it on `main` for a published version to
-   bootstrap the base. Confirm the resulting GHCR package is readable by the worker repos.
-3. In each participating extension, add the same post-release job using
-   `lex-container.yml` and copy the [manual worker caller](../workflow-templates/lex-container.yml)
-   into `.github/workflows/`. Each worker can be enabled independently, including
+2. In each participating extension, add the same post-release job using
+   `lex-container.yml`. Each worker can be enabled independently, including
    `lex-tasker`, `lex-scheduler`, `lex-conditioner` and `lex-transformer`.
    If replacing the legacy `lex-release-container.yml`, use `release.yml` for the
    gem and a separate job for the image. Keep a single publisher per image.
@@ -37,7 +60,11 @@ publishes to GHCR. Pass `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` as
 `dockerhub-username` and `dockerhub-token` with access to the Docker Hub
 `legionio` namespace.
 
-## Rebuild a released gem
+## Optional manual runs from the gem repository
+
+To also offer a local **Run workflow** button, copy the [manual base caller](../workflow-templates/legionio-container.yml)
+or [manual worker caller](../workflow-templates/lex-container.yml) into the gem repo's
+`.github/workflows/` directory. Reusable calls always build the calling repo.
 
 Use **Actions → Rebuild LEX Container → Run workflow** on the extension's `main`
 branch or dispatch the manual caller through the GitHub API. The base has its own
@@ -61,8 +88,11 @@ the base workflow's numbered `tag` output as `base-tag`.
 | Rebuild gem 1.2.3 | `v1.2.3-2` | `v1.2.3` |
 | Release gem 1.2.4 | `v1.2.4-1` | `v1.2.4` |
 
-Builds queue per repository and choose one higher than the largest revision for
-that gem version on either registry. The same tested image goes to both registries
+Builds queue per image within the repository running the workflow. Avoid starting
+the same image from two repos simultaneously. GitHub queues are repository-scoped.
+The build chooses one higher than the largest revision for that gem version on
+either registry and stops if the revision changed during the build.
+The same tested image goes to both registries
 before either moving tag is updated. Only the latest stable GitHub release also
 updates `latest`. The workflow returns the numbered `tag`.
 

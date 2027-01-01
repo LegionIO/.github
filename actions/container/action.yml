@@ -1,8 +1,14 @@
 name: Publish LegionIO container
 description: Build and smoke-test a released gem, then publish its next image revision
 inputs:
+  kind:
+    description: Image type selected by the workflow (legionio or lex)
+    required: true
+  extension:
+    description: Extension repository name for a direct dispatch from LegionIO/.github
+    default: ''
   version:
-    description: Published gem version
+    description: Published gem version or latest for direct dispatch
     required: true
   base-tag:
     description: LegionIO parent tag for LEX workers
@@ -34,6 +40,8 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
+        IMAGE_KIND: ${{ inputs.kind }}
+        LEX_REPOSITORY: ${{ inputs.extension }}
         GEM_VERSION: ${{ inputs.version }}
         BASE_TAG: ${{ inputs.base-tag }}
       run: node "$GITHUB_ACTION_PATH/publish.mjs"

@@ -1,11 +1,47 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildImage, pullBase, releaseChecksum, target, workerSettings } from './build.mjs';
+import { buildImage, pullBase, releaseChecksum, target, workerSettings, workflowTarget } from './build.mjs';
 import { listTags, nextTag, publish } from './publish.mjs';
 
 const worker = target('LegionIO/lex-tasker', 'v1.2.3');
 const base = target('LegionIO/LegionIO', '1.9.52');
 const digest = `ghcr.io/legionio/legionio@sha256:${'a'.repeat(64)}`;
+const dispatch = {
+  GITHUB_REPOSITORY: 'LegionIO/.github',
+  GITHUB_EVENT_NAME: 'workflow_dispatch',
+  GEM_VERSION: 'latest',
+};
+
+test('central dispatch looks up latest in the selected release repository', () => {
+  for (const [kind, gem] of [['legionio', base], ['lex', worker]]) {
+    const env = { ...dispatch, IMAGE_KIND: kind, LEX_REPOSITORY: 'lex-tasker' };
+    const resolved = workflowTarget(env, (...args) => {
+      assert.deepEqual(args, ['gh', 'api', `repos/${gem.repository}/releases/latest`, '--jq', '.tag_name']);
+      return gem.release;
+    });
+    assert.deepEqual(resolved, gem);
+    assert.deepEqual(workflowTarget({ ...env, GEM_VERSION: gem.version }, assert.fail), gem);
+  }
+});
+
+test('central dispatch rejects invalid extension names and other events before any lookup', () => {
+  const env = { ...dispatch, IMAGE_KIND: 'lex' };
+  for (const name of ['', 'LegionIO', 'legion-data', 'other/lex-test', 'lex-../test', 'lex-a?ref=main']) {
+    assert.throws(() => workflowTarget({ ...env, LEX_REPOSITORY: name }, assert.fail), /extension name/);
+  }
+  assert.throws(() => workflowTarget({ ...env, GITHUB_EVENT_NAME: 'push' }, assert.fail), /manual dispatch/);
+});
+
+test('reusable calls keep the caller as the source and cannot choose a different image', () => {
+  const env = {
+    ...dispatch, GITHUB_REPOSITORY: worker.repository, IMAGE_KIND: 'lex',
+    GEM_VERSION: worker.release, LEX_REPOSITORY: 'lex-other',
+  };
+  assert.deepEqual(workflowTarget(env, assert.fail), worker);
+  assert.deepEqual(workflowTarget({ ...env, GITHUB_EVENT_NAME: 'push' }, assert.fail), worker);
+  assert.throws(() => workflowTarget({ ...env, IMAGE_KIND: 'legionio' }), /base repository/);
+  assert.throws(() => workflowTarget({ ...env, GITHUB_REPOSITORY: 'Other/lex-tasker' }), /extension name/);
+});
 
 test('uses the released gem name and version for the image and asset', () => {
   assert.equal(base.name, 'legionio');
@@ -96,6 +132,16 @@ test('a base rebuild skips parent lookup and an older release never changes late
   assert.deepEqual(builds, [[base, 'v1.9.52-1', undefined]]);
   assert.equal(pushes.length, 4);
   assert.ok(pushes.every(ref => ref.includes('/legionio/legionio:v1.9.52')));
+});
+
+test('a competing publisher claiming a revision during the build stops both pushes', () => {
+  const { commands, pushes } = fixture();
+  commands.buildImage = () => {
+    commands.listTags = () => ['v1.2.3-3'];
+    return 'tested-image';
+  };
+  assert.throws(() => publish(worker, 'latest', commands), /Revision changed/);
+  assert.deepEqual(pushes, []);
 });
 
 test('a failed smoke test prevents all pushes, a failed numbered push prevents alias updates', () => {

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { buildImage, docker, output, pullBase, target } from './build.mjs';
+import { buildImage, docker, output, pullBase, workflowTarget } from './build.mjs';
 
 export function listTags(repository, run = spawnSync) {
   const result = run('skopeo', ['list-tags', '--retry-times', '3', `docker://${repository}`], {
@@ -34,12 +34,15 @@ export function push(image, destination) {
   docker('push', destination);
 }
 
-// Both entry workflows hold the same repository-wide lock for this entire operation.
 export function publish(gem, baseTag, commands = { listTags, pullBase, buildImage, push, output }) {
   const repositories = [`ghcr.io/legionio/${gem.name}`, `docker.io/legionio/${gem.name}`];
-  const revision = nextTag(gem.release, repositories.flatMap(repo => commands.listTags(repo)));
+  const availableTag = () => nextTag(gem.release, repositories.flatMap(repo => commands.listTags(repo)));
+  const revision = availableTag();
   const base = gem.name === 'legionio' ? undefined : commands.pullBase(baseTag);
   const image = commands.buildImage(gem, revision, base);
+
+  // GitHub concurrency groups don't span the org repository and a consuming repo.
+  if (availableTag() !== revision) throw new Error(`Revision changed during the build of ${revision}. Retry the run.`);
 
   // Confirm the numbered push on both registries before moving either alias.
   const publishTag = tag => {
@@ -55,7 +58,7 @@ export function publish(gem, baseTag, commands = { listTags, pullBase, buildImag
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const gem = target(process.env.GITHUB_REPOSITORY, process.env.GEM_VERSION);
+  const gem = workflowTarget(process.env);
   const tag = publish(gem, process.env.BASE_TAG);
   appendFileSync(process.env.GITHUB_OUTPUT, `tag=${tag}\n`);
   appendFileSync(process.env.GITHUB_STEP_SUMMARY,

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const containers = fileURLToPath(new URL('../../containers/', import.meta.url));
 const platform = 'linux/amd64';
 const baseRepository = 'ghcr.io/legionio/legionio';
+const extensionRepo = /^LegionIO\/lex-[a-z0-9]+(?:[-_.][a-z0-9]+)*$/i;
 
 export function output(command, ...args) {
   return execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
@@ -17,7 +18,7 @@ export function docker(...args) {
 }
 
 export function target(repository, input) {
-  if (!/^LegionIO\/(?:LegionIO|lex-[a-z0-9]+(?:[-_.][a-z0-9]+)*)$/i.test(repository)) {
+  if (!/^LegionIO\/LegionIO$/i.test(repository) && !extensionRepo.test(repository)) {
     throw new Error(`Unsupported container repository: ${repository}`);
   }
   const version = input.replace(/^v/, '');
@@ -26,6 +27,27 @@ export function target(repository, input) {
   }
   const name = repository.split('/')[1].toLowerCase();
   return { repository, name, version, release: `v${version}`, asset: `${name}-${version}.gem` };
+}
+
+// Only a direct dispatch in the org repository can select another repository.
+// A reusable workflow always builds its caller, even on a manual caller run.
+export function workflowTarget(env, run = output) {
+  const central = env.GITHUB_REPOSITORY === 'LegionIO/.github';
+  let repository = env.GITHUB_REPOSITORY;
+  let version = env.GEM_VERSION;
+  if (central) {
+    if (env.GITHUB_EVENT_NAME !== 'workflow_dispatch') throw new Error('Expected a manual dispatch');
+    repository = env.IMAGE_KIND === 'legionio' ? 'LegionIO/LegionIO' : `LegionIO/${env.LEX_REPOSITORY}`;
+  }
+  if (env.IMAGE_KIND === 'lex') {
+    if (!extensionRepo.test(repository)) throw new Error('Expected a LegionIO extension name such as lex-tasker');
+  } else if (env.IMAGE_KIND !== 'legionio' || !/^LegionIO\/LegionIO$/i.test(repository)) {
+    throw new Error('Expected the LegionIO base repository');
+  }
+  if (central && (!version || version === 'latest')) {
+    version = run('gh', 'api', `repos/${repository}/releases/latest`, '--jq', '.tag_name');
+  }
+  return target(repository, version);
 }
 
 export function workerSettings(name) {

@@ -1,6 +1,12 @@
 name: Build LegionIO Container
 
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: LegionIO release to build and push to GHCR and Docker Hub
+        type: string
+        default: latest
   workflow_call:
     inputs:
       version:
@@ -12,6 +18,11 @@ on:
         required: true
       dockerhub-token:
         required: true
+      # Direct dispatches use the org repository's configured secret names.
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
     outputs:
       tag:
         description: Numbered image tag published to both registries
@@ -21,17 +32,18 @@ permissions:
   contents: read
   packages: write
 
-# Serialize revision assignment and alias updates across releases and rebuilds.
+# Serialize base builds in the repository running this workflow.
 concurrency:
-  group: container-${{ github.repository }}
+  group: container-legionio
   queue: max
 
 jobs:
   publish:
     if: >-
-      github.repository == 'LegionIO/LegionIO' &&
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      ((github.repository == 'LegionIO/.github' && github.event_name == 'workflow_dispatch') ||
+       (github.repository == 'LegionIO/LegionIO' &&
+        (github.event_name == 'push' || github.event_name == 'workflow_dispatch')))
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -46,6 +58,7 @@ jobs:
       - uses: ./actions/container
         id: container
         with:
+          kind: legionio
           version: ${{ inputs.version }}
-          dockerhub-username: ${{ secrets.dockerhub-username }}
-          dockerhub-token: ${{ secrets.dockerhub-token }}
+          dockerhub-username: ${{ secrets.dockerhub-username || secrets.DOCKERHUB_USERNAME }}
+          dockerhub-token: ${{ secrets.dockerhub-token || secrets.DOCKERHUB_TOKEN }}
