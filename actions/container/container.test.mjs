@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildImage, pullBase, target, workerSettings } from './build.mjs';
+import { buildImage, pullBase, releaseChecksum, target, workerSettings } from './build.mjs';
 import { listTags, nextTag, publish } from './publish.mjs';
 
 const worker = target('LegionIO/lex-tasker', 'v1.2.3');
@@ -13,6 +13,19 @@ test('uses the released gem name and version for the image and asset', () => {
   assert.equal(worker.asset, 'lex-tasker-1.2.3.gem');
   assert.equal(target('LegionIO/lex-microsoft_teams', '1.0.0').name, 'lex-microsoft_teams');
   assert.deepEqual(worker, target('LegionIO/lex-tasker', '1.2.3'));
+});
+
+test('only accepts matching published gem metadata and well-formed checksums', () => {
+  const sha = 'f'.repeat(64);
+  const asset = { name: worker.asset, digest: `sha256:${sha}` };
+  const release = { draft: false, tag_name: worker.release, assets: [asset] };
+  assert.equal(releaseChecksum(worker, release), sha);
+  assert.equal(releaseChecksum(worker, { ...release, assets: [{ name: worker.asset }] }), null);
+  for (const override of [{ draft: true }, { tag_name: 'v1.2.4' }, { assets: [{ name: base.asset }] }]) {
+    assert.throws(() => releaseChecksum(worker, { ...release, ...override }), /published release/);
+  }
+  const invalid = { ...asset, digest: 'sha256:bad' };
+  assert.throws(() => releaseChecksum(worker, { ...release, assets: [invalid] }), /Invalid digest/);
 });
 
 test('rejects unrelated repositories and invalid release and parent inputs before invoking Docker', () => {

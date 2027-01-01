@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -50,40 +49,40 @@ export function pullBase(tag, repository = baseRepository) {
   return pinned;
 }
 
-function downloadGem({ repository, release, asset }, directory) {
-  const data = JSON.parse(output('gh', 'api', `repos/${repository}/releases/tags/${release}`));
+export function releaseChecksum({ repository, release, asset }, data) {
   const file = data.assets.find(item => item.name === asset);
   if (data.draft || data.tag_name !== release || !file) {
     throw new Error(`Expected ${asset} on published release ${repository}@${release}`);
   }
-
-  output('gh', 'release', 'download', release, '--repo', repository, '--pattern', asset, '--dir', directory);
-  const contents = readFileSync(join(directory, asset));
-  const digest = `sha256:${createHash('sha256').update(contents).digest('hex')}`;
-  if (contents.length !== file.size || (file.digest && file.digest !== digest)) {
-    throw new Error(`Release asset verification failed for ${asset}`);
-  }
-  return digest;
+  // Older releases may predate GitHub's asset digests.
+  if (file.digest == null) return null;
+  if (!/^sha256:[0-9a-f]{64}$/.test(file.digest)) throw new Error(`Invalid digest for ${asset}`);
+  return file.digest.slice('sha256:'.length);
 }
 
-// Only the release asset and the shared build files go into the Docker context.
+// Pass an exact RubyGems version. No packages or caller files enter the build context.
 export function buildImage(gem, tag, base) {
   const kind = gem.name === 'legionio' ? 'legionio' : 'lex';
   if (kind === 'lex' && !base) throw new Error('A worker needs a LegionIO image');
   const image = `legion-build/${gem.name}:${tag}`;
   const directory = mkdtempSync(join(tmpdir(), 'legion-image-'));
   try {
-    const digest = downloadGem(gem, directory);
+    const release = JSON.parse(output('gh', 'api', `repos/${gem.repository}/releases/tags/${gem.release}`));
+    const checksum = releaseChecksum(gem, release);
     copyFileSync(join(containers, 'install-gem.sh'), join(directory, 'install-gem.sh'));
     const args = [
       'buildx', 'build', '--load', '--platform', platform, '--tag', image,
       '--file', join(containers, kind, 'Dockerfile'),
+      '--build-arg', `GEM_VERSION=${gem.version}`,
       '--label', `org.opencontainers.image.source=https://github.com/${gem.repository}`,
       '--label', `org.opencontainers.image.version=${tag}`,
-      '--label', `dev.legionio.gem.digest=${digest}`,
     ];
+    if (checksum) {
+      args.push('--build-arg', `GEM_SHA256=${checksum}`, '--label', `dev.legionio.gem.digest=sha256:${checksum}`);
+    }
     if (kind === 'lex') {
       writeFileSync(join(directory, 'worker.json'), JSON.stringify(workerSettings(gem.name)));
+      args.push('--build-arg', `GEM_NAME=${gem.name}`);
       args.push('--build-arg', `BASE_IMAGE=${base}`, '--label', `org.opencontainers.image.base.name=${base}`);
       if (base.includes('@')) args.push('--label', `org.opencontainers.image.base.digest=${base.split('@')[1]}`);
     }

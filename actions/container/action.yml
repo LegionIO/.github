@@ -29,7 +29,7 @@ runs:
       with:
         username: ${{ inputs.dockerhub-username }}
         password: ${{ inputs.dockerhub-token }}
-    - name: Build and publish the release asset
+    - name: Build and publish the released gem version
       id: publish
       shell: bash
       env:

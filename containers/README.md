@@ -26,8 +26,9 @@ image built from that release.
    gem and a separate job for the image. Keep a single publisher per image.
 
 The release job must finish successfully and report `released == 'true'`. The
-build uses the exact `<gem>-<version>.gem` attached to that GitHub release and
-checks the asset size and SHA-256 when available. The shared workflow checks out
+build installs the named gem from RubyGems at the release version. It retries
+while RubyGems indexes the new release and checks the installed package against
+the GitHub release asset's SHA-256 when available. The shared workflow checks out
 its own commit for build files. No consumer Dockerfile or RubyGems publishing key
 is needed by the image job.
 
@@ -72,6 +73,10 @@ e.g. `ghcr.io/legionio/lex-tasker:v1.2.3-2`.
 
 ## Worker runtime
 
+The Ruby 4.0 base installs `legionio`, `legion-rbac` and `lex-node`. It includes the
+MySQL-compatible MariaDB client library and PostgreSQL libpq. The build compiles
+`mysql2` and `pg` against those libraries and tests both drivers in the runtime image.
+
 The image runs `legionio start` as the `legion` user. A worker defaults to
 `process.role = worker` and a custom extension list containing `lex-node` and
 the selected gem. The HTTP API and Gaia default to disabled. Mount deployment
@@ -80,7 +85,7 @@ settings under `/etc/legionio/settings`. They load after the worker defaults in
 
 The [container check](../.github/workflows/container-test.yml) runs
 `node --test actions/container/container.test.mjs` and builds a local base
-and four workers from public release assets. Each image runs the CLI and an
+and four workers from published gems. Each image runs the CLI and an
 offline check of the installed gem and extension selection. Tagging, pushing and
 pulling by digest use a disposable registry on the runner's loopback interface.
 The check has no publishing credentials and never pushes to a public registry.

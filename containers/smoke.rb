@@ -6,12 +6,19 @@ require 'legion/settings'
 
 name, version = ARGV
 abort 'Container must run as a non-root user' if ::Process.uid.zero?
+abort "Expected Ruby 4.x, found #{RUBY_VERSION}" unless RUBY_VERSION.start_with?('4.')
 abort "Expected #{name} #{version}" unless Gem::Specification.find_by_name(name).version.to_s == version
 
 Legion::Settings.load(config_dirs: Legion::Settings::Loader.default_directories)
 require 'legion'
+require 'legion/rbac'
+require 'legion/extensions/node'
 
-abort 'Missing lex-node' unless Gem::Specification.find_all_by_name('lex-node').any?
+# Load the native drivers in the final image, after the build libraries are gone.
+require 'mysql2'
+require 'pg'
+require 'sqlite3'
+require 'snappy'
 exit if name == 'legionio'
 
 require 'legion/process_role'
