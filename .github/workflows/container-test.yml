@@ -1,0 +1,33 @@
+name: Container Tests
+
+on:
+  pull_request:
+    paths:
+      - 'actions/container/**'
+      - 'containers/**'
+      - '.github/workflows/*container*.yml'
+      - 'workflow-templates/*container.yml'
+  push:
+    paths:
+      - 'actions/container/**'
+      - 'containers/**'
+      - '.github/workflows/*container*.yml'
+      - 'workflow-templates/*container.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify tagging and publication rules
+        run: node --test actions/container/container.test.mjs
+      - name: Build and smoke-test LegionIO and framework workers without publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node actions/container/integration.mjs

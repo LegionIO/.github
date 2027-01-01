@@ -1,0 +1,39 @@
+name: Publish LegionIO container
+description: Build and smoke-test a released gem, then publish its next image revision
+inputs:
+  version:
+    description: Published gem version
+    required: true
+  base-tag:
+    description: LegionIO parent tag for LEX workers
+    default: latest
+  dockerhub-username:
+    description: Docker Hub publisher
+    required: true
+  dockerhub-token:
+    description: Docker Hub access token
+    required: true
+outputs:
+  tag:
+    description: Published revision
+    value: ${{ steps.publish.outputs.tag }}
+runs:
+  using: composite
+  steps:
+    - uses: docker/login-action@v4
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    - uses: docker/login-action@v4
+      with:
+        username: ${{ inputs.dockerhub-username }}
+        password: ${{ inputs.dockerhub-token }}
+    - name: Build and publish the release asset
+      id: publish
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GEM_VERSION: ${{ inputs.version }}
+        BASE_TAG: ${{ inputs.base-tag }}
+      run: node "$GITHUB_ACTION_PATH/publish.mjs"

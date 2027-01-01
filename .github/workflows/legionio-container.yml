@@ -1,0 +1,51 @@
+name: Build LegionIO Container
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Published LegionIO gem version (with or without v)
+        required: true
+        type: string
+    secrets:
+      dockerhub-username:
+        required: true
+      dockerhub-token:
+        required: true
+    outputs:
+      tag:
+        description: Numbered image tag published to both registries
+        value: ${{ jobs.publish.outputs.tag }}
+
+permissions:
+  contents: read
+  packages: write
+
+# Serialize revision assignment and alias updates across releases and rebuilds.
+concurrency:
+  group: container-${{ github.repository }}
+  queue: max
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'LegionIO/LegionIO' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      tag: ${{ steps.container.outputs.tag }}
+    steps:
+      - name: Check out the shared workflow's own build files
+        uses: actions/checkout@v6
+        with:
+          repository: LegionIO/.github
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: ./actions/container
+        id: container
+        with:
+          version: ${{ inputs.version }}
+          dockerhub-username: ${{ secrets.dockerhub-username }}
+          dockerhub-token: ${{ secrets.dockerhub-token }}
